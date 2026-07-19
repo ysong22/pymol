@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Data artifacts (large / regenerated on demand)
+data/**/structure.cif
+data/**/volumes/
+data/**/properties/
+*.dx
+
+# Editor / OS
+.DS_Store
+*.local
+.vite/

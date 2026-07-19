@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "id": "1lp3",
+      "label": "AAV2 (1LP3)",
+      "pdb_id": "1LP3",
+      "serotype": "AAV2",
+      "annotations": [
+        { "label": "Variable region IV (example)", "chain": "A", "start": 452, "end": 472, "note": "3-fold protrusion loop region (illustrative range)" },
+        { "label": "Variable region VIII (example)", "chain": "A", "start": 580, "end": 600, "note": "Receptor/antibody-relevant surface loop (illustrative range)" }
+      ]
+    },
+    { "id": "2qa0", "label": "AAV8 (2QA0)", "pdb_id": "2QA0", "serotype": "AAV8" },
+    { "id": "3ux1", "label": "AAV9 (3UX1)", "pdb_id": "3UX1", "serotype": "AAV9" },
+    { "id": "3ntt", "label": "AAV5 (3NTT)", "pdb_id": "3NTT", "serotype": "AAV5" },
+    { "id": "3ng9", "label": "AAV1 (3NG9)", "pdb_id": "3NG9", "serotype": "AAV1" }
+  ]
+}
