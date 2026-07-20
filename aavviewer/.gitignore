@@ -15,6 +15,7 @@ venv/
 data/**/structure.cif
 data/**/volumes/
 data/**/properties/
+data/**/renders/
 *.dx
 
 # Editor / OS

@@ -39,6 +39,7 @@ interface ControlPanelProps {
   onToggleMeasure: (on: boolean) => void;
   onResetView: () => void;
   onCompare: () => void;
+  onRenderPymol: () => void;
 
   advanced: boolean;
   onToggleAdvanced: (show: boolean) => void;
@@ -159,6 +160,9 @@ export function ControlPanel(props: ControlPanelProps) {
           <button onClick={props.onResetView}>Reset view</button>
           <button onClick={props.onCompare}>Compare ↗</button>
         </div>
+        <button className="cp-render-btn" onClick={props.onRenderPymol}>
+          Render in PyMOL (ray-traced)
+        </button>
       </section>
 
       <section className="cp-section cp-actions">

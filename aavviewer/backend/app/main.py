@@ -7,12 +7,16 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import assembly, config, properties, structures
+
+_REPRESENTATIONS = {"surface", "cartoon", "spacefill"}
+_COLORINGS = {"apbs", "property", "chain", "spectrum"}
 
 app = FastAPI(title="AAV Viewer API", version="0.1.0")
 
@@ -97,6 +101,110 @@ def get_volume(structure_id: str, name: str) -> FileResponse:
             detail=f"No volume '{name}' for '{structure_id}'. Run scripts/run_apbs.py.",
         )
     return FileResponse(path, media_type="application/octet-stream", filename=f"{name}.dx")
+
+
+@app.get("/api/structures/{structure_id}/render")
+def render_pymol(
+    structure_id: str,
+    representation: str = "surface",
+    coloring: str = "chain",
+    property: str | None = None,
+    assembly_id: str | None = None,
+    copies: int | None = None,
+    width: int = 1200,
+    height: int = 900,
+    potential_range: float = 1.0,
+    campos: str | None = None,
+    camtarget: str | None = None,
+    camup: str | None = None,
+    camradius: float | None = None,
+) -> FileResponse:
+    """Ray-traced PyMOL render that mirrors the on-screen view.
+
+    Reproduces the browser's assembly (via assembly_id/copies), coloring
+    (apbs surface / per-residue property / chain), and camera orientation.
+    """
+    _validate_id(structure_id)
+    if representation not in _REPRESENTATIONS:
+        raise HTTPException(status_code=400, detail="Invalid representation")
+    if coloring not in _COLORINGS:
+        raise HTTPException(status_code=400, detail="Invalid coloring")
+    width = max(200, min(width, 3000))
+    height = max(200, min(height, 3000))
+
+    pymol = config.pymol_executable()
+    if not pymol:
+        raise HTTPException(
+            status_code=503,
+            detail="PyMOL not found. Install PyMOL or set the AAV_PYMOL env var.",
+        )
+    try:
+        cif = structures.ensure_cif(structure_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    out_dir = config.render_dir(structure_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / "render.png"
+    # Remove any prior render so a failed run can't silently return a stale image.
+    out.unlink(missing_ok=True)
+
+    # Expand the biological assembly to match the on-screen multimer (APBS maps
+    # only cover one VP, so those stay on the asymmetric unit).
+    render_cif = cif
+    if assembly_id and coloring != "apbs":
+        _validate_id(assembly_id)
+        try:
+            render_cif = assembly.build_assembly_cif(
+                cif, assembly_id, copies, out_dir / "assembly.cif"
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Assembly build failed: {exc}") from exc
+
+    cmd = [
+        pymol, "-cq", str(config.SCRIPTS_DIR / "pymol_render.py"), "--",
+        "--cif", str(render_cif), "--out", str(out),
+        "--representation", representation, "--coloring", coloring,
+        "--width", str(width), "--height", str(height),
+        "--range", str(potential_range),
+    ]
+    if coloring == "apbs":
+        dx = config.volume_path(structure_id, "apbs")
+        if not dx.exists():
+            raise HTTPException(
+                status_code=404,
+                detail=f"No APBS volume for '{structure_id}'. Add data/{structure_id}/volumes/apbs.dx.",
+            )
+        cmd += ["--dx", str(dx)]
+    elif coloring == "property":
+        if not property:
+            raise HTTPException(status_code=400, detail="coloring=property requires 'property'")
+        _validate_id(property)
+        prop_path = config.property_path(structure_id, property)
+        if not prop_path.exists():
+            if property not in properties.AVAILABLE_PROPERTIES:
+                raise HTTPException(status_code=404, detail=f"Unknown property '{property}'")
+            properties.compute_and_cache(cif, property, prop_path)
+        cmd += ["--property-json", str(prop_path)]
+
+    if campos and camtarget and camup:
+        cmd += ["--campos", campos, "--camtarget", camtarget, "--camup", camup]
+        if camradius:
+            cmd += ["--camradius", str(camradius)]
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="PyMOL render timed out") from exc
+    if not out.exists():
+        tail = (proc.stderr or proc.stdout or "")[-800:]
+        raise HTTPException(status_code=500, detail=f"PyMOL render failed: {tail}")
+    return FileResponse(
+        out,
+        media_type="image/png",
+        filename=out.name,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post("/api/upload")

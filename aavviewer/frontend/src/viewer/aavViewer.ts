@@ -186,6 +186,19 @@ export class AavViewer {
     };
   }
 
+  /** Current camera as plain arrays, for reproducing the view in PyMOL. */
+  getCamera(): { position: number[]; target: number[]; up: number[]; radius: number } | null {
+    const cam = this.plugin.canvas3d?.camera;
+    if (!cam) return null;
+    const s = cam.getSnapshot();
+    return {
+      position: [s.position[0], s.position[1], s.position[2]],
+      target: [s.target[0], s.target[1], s.target[2]],
+      up: [s.up[0], s.up[1], s.up[2]],
+      radius: s.radius,
+    };
+  }
+
   setControlsVisible(show: boolean): void {
     this.plugin.layout.setProps({ showControls: show });
   }

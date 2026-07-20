@@ -78,6 +78,41 @@ export function volumeUrl(id: string, name: string): string {
   return `/api/structures/${id}/volume/${name}`;
 }
 
+export interface RenderOptions {
+  representation: string;
+  coloring: 'apbs' | 'chain' | 'spectrum' | 'property';
+  property?: string;
+  potentialRange?: number;
+  /** mmCIF assembly id to expand (omit for the asymmetric unit / monomer). */
+  assemblyId?: string;
+  /** number of symmetry copies to keep (e.g. 5 for a pentamer). */
+  copies?: number;
+  camera?: { position: number[]; target: number[]; up: number[]; radius: number } | null;
+}
+
+/** URL for a ray-traced PyMOL render (used directly as an <img> src). */
+export function renderUrl(id: string, opts: RenderOptions): string {
+  const p = new URLSearchParams({
+    representation: opts.representation,
+    coloring: opts.coloring,
+    potential_range: String(opts.potentialRange ?? 1),
+    // cache-buster so re-renders after settings change always refetch
+    t: String(Date.now()),
+  });
+  if (opts.property) p.set('property', opts.property);
+  if (opts.assemblyId) p.set('assembly_id', opts.assemblyId);
+  if (opts.copies) p.set('copies', String(opts.copies));
+  const c = opts.camera;
+  if (c) {
+    const j = (v: number[]) => v.map((n) => n.toFixed(4)).join(',');
+    p.set('campos', j(c.position));
+    p.set('camtarget', j(c.target));
+    p.set('camup', j(c.up));
+    p.set('camradius', c.radius.toFixed(4));
+  }
+  return `/api/structures/${id}/render?${p.toString()}`;
+}
+
 export function fetchAssemblyInfo(id: string): Promise<AssemblyInfo> {
   return getJson<AssemblyInfo>(`/api/structures/${id}/assemblies`);
 }

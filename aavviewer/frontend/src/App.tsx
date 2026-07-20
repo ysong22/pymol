@@ -4,6 +4,7 @@ import {
   fetchAssemblyInfo,
   fetchProperty,
   fetchStructures,
+  renderUrl,
   uploadStructure,
   volumeUrl,
   type Annotation,
@@ -76,6 +77,9 @@ export default function App() {
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [renderImg, setRenderImg] = useState<string | null>(null);
+  const [renderLoading, setRenderLoading] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
   const onReady = useCallback((viewer: AavViewer) => {
     viewerRef.current = viewer;
@@ -255,6 +259,39 @@ export default function App() {
 
   const handleResetView = () => viewerRef.current?.resetView();
 
+  // Ray-traced PyMOL render that mirrors the on-screen assembly, coloring, and camera.
+  const handleRenderPymol = () => {
+    if (!selectedId) return;
+
+    // Coloring: APBS surface > active per-residue property > chain.
+    let coloring: 'apbs' | 'property' | 'chain' = 'chain';
+    let property: string | undefined;
+    if (electrostatics) coloring = 'apbs';
+    else if (propertyName !== 'none') {
+      coloring = 'property';
+      property = propertyName;
+    }
+
+    // APBS coloring needs a surface and only covers one VP -> force monomer.
+    const rep = electrostatics ? 'surface' : representation;
+    const wantAssembly = !electrostatics && assemblyKey !== 'monomer';
+    const assemblyId = wantAssembly ? assemblyInfo?.fullAssemblyId ?? undefined : undefined;
+    const copies = assemblyKey === 'pentamer' ? 5 : undefined;
+
+    setRenderError(null);
+    setRenderLoading(true);
+    setRenderImg(
+      renderUrl(selectedId, {
+        representation: rep,
+        coloring,
+        property,
+        assemblyId,
+        copies,
+        camera: viewerRef.current?.getCamera() ?? null,
+      }),
+    );
+  };
+
   const handleCompare = () => {
     const p = new URLSearchParams({
       id: selectedId,
@@ -319,6 +356,7 @@ export default function App() {
           onToggleMeasure={handleToggleMeasure}
           onResetView={handleResetView}
           onCompare={handleCompare}
+          onRenderPymol={handleRenderPymol}
           advanced={advanced}
           onToggleAdvanced={handleToggleAdvanced}
           onUpload={handleUpload}
@@ -334,6 +372,51 @@ export default function App() {
           ) : null}
         </main>
       </div>
+
+      {renderImg ? (
+        <div
+          className="render-modal"
+          onClick={() => {
+            setRenderImg(null);
+            setRenderLoading(false);
+          }}
+        >
+          <div className="render-modal-body" onClick={(e) => e.stopPropagation()}>
+            <div className="render-modal-head">
+              <span>PyMOL ray-traced render {renderLoading ? '(rendering…)' : ''}</span>
+              <button
+                onClick={() => {
+                  setRenderImg(null);
+                  setRenderLoading(false);
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            {renderLoading && !renderError ? (
+              <div className="render-spinner">Ray tracing in PyMOL… (a few seconds)</div>
+            ) : null}
+            {renderError ? <div className="render-error">{renderError}</div> : null}
+            <img
+              src={renderImg}
+              alt="PyMOL render"
+              style={{ display: renderLoading || renderError ? 'none' : 'block' }}
+              onLoad={() => setRenderLoading(false)}
+              onError={() => {
+                setRenderLoading(false);
+                setRenderError(
+                  'Render failed. Ensure PyMOL is installed and (for APBS) that data/<id>/volumes/apbs.dx exists.',
+                );
+              }}
+            />
+            {!renderLoading && !renderError ? (
+              <a className="render-download" href={renderImg} download>
+                Download PNG
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

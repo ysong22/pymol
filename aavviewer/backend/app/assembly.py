@@ -73,6 +73,35 @@ def _expanded_chain_count(assembly: gemmi.Assembly, model: gemmi.Model, n_asym: 
         return ops * n_asym
 
 
+def build_assembly_cif(
+    structure_path: Path, assembly_id: str, copies: int | None, out_path: Path
+) -> Path:
+    """Expand a biological assembly to an mmCIF, optionally keeping only the
+    first `copies` chains (e.g. 5 for a pentamer). Used to feed PyMOL the same
+    multimer the browser shows."""
+    st = gemmi.read_structure(str(structure_path))
+    st.setup_entities()
+    asm = next((a for a in st.assemblies if a.name == assembly_id), None)
+    if asm is None:
+        raise ValueError(f"Assembly '{assembly_id}' not found in {structure_path.name}")
+
+    model = gemmi.make_assembly(asm, st[0], gemmi.HowToNameCopiedChain.AddNumber)
+    if copies and copies < len(list(model)):
+        trimmed = gemmi.Model("1")
+        for chain in list(model)[:copies]:
+            trimmed.add_chain(chain)
+        model = trimmed
+
+    out = gemmi.Structure()
+    out.cell = st.cell
+    out.spacegroup_hm = st.spacegroup_hm
+    out.add_model(model)
+    out.setup_entities()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out.make_mmcif_document().write_file(str(out_path))
+    return out_path
+
+
 def assembly_info(structure_path: Path) -> dict:
     """Return a normalized assembly stepper spec for the frontend.
 
